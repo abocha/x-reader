@@ -29,6 +29,35 @@ def default_db_path() -> Path:
     return (Path(__file__).resolve().parents[2] / "accounts.db").resolve()
 
 
+class _SearchAwareAPI(API):
+    def _gql_entries(self, obj: dict) -> list:
+        entries = super()._gql_entries(obj)
+        if entries:
+            return entries
+
+        # twscrape drops empty pages, so detect this HTTP 200 GraphQL
+        # rejection before search_raw discards the response.
+        errors = obj.get("errors")
+        if isinstance(errors, list):
+            for error in errors:
+                if not isinstance(error, dict):
+                    continue
+                path = error.get("path")
+                message = error.get("message")
+                if (
+                    isinstance(path, list)
+                    and path[:1] == ["search_by_raw_query"]
+                    and isinstance(message, str)
+                    and "ProductDisabled:" in message
+                ):
+                    raise UpstreamUnavailable(
+                        "X rejected this search (ProductDisabled). This is not an empty result.",
+                        endpoint="SearchTimeline",
+                        retryable=False,
+                    )
+        return entries
+
+
 class TwscrapeReader:
     def __init__(
         self,
@@ -47,7 +76,7 @@ class TwscrapeReader:
             if db_path is not None
             else default_db_path()
         )
-        self.api = API(
+        self.api = _SearchAwareAPI(
             str(resolved_db_path), raise_when_no_account=True,
             wait_timeout=5, wait_interval=0.5,
         )

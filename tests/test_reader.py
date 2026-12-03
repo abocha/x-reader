@@ -330,3 +330,39 @@ def test_inactive_accounts_do_not_claim_retry_will_help():
     assert caught.value.code == "ACCOUNT_UNAVAILABLE"
     assert caught.value.retryable is False
     assert caught.value.retry_after_seconds is None
+
+
+@pytest.mark.parametrize("ranking", ["recent", "top"])
+@pytest.mark.parametrize("disabled", [False, True])
+def test_twscrape_reader_distinguishes_disabled_search_from_empty(
+    monkeypatch, tmp_path, ranking, disabled,
+):
+    payload = {"data": {"search_by_raw_query": {"search_timeline": {"timeline": None}}}}
+    if disabled:
+        payload["errors"] = [{
+            "message": "InvalidArgument: ProductDisabled: Closed gate stopped execution of the pipeline",
+            "path": ["search_by_raw_query", "search_timeline", "timeline"],
+        }]
+
+    class FakeQueueClient:
+        def __init__(self, _pool, queue, _debug, *, proxy):
+            assert queue == "SearchTimeline"
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc):
+            return None
+
+        async def get(self, _url, **_params):
+            return SimpleNamespace(status_code=200, json=lambda: payload)
+
+    monkeypatch.setattr("twscrape.api.QueueClient", FakeQueueClient)
+    reader = TwscrapeReader(db_path=tmp_path / "accounts.db")
+    if disabled:
+        with pytest.raises(UpstreamUnavailable, match="ProductDisabled") as exc:
+            asyncio.run(reader.search("example", 2, ranking=ranking))
+        assert exc.value.endpoint == "SearchTimeline"
+        assert exc.value.retryable is False
+    else:
+        assert asyncio.run(reader.search("example", 2, ranking=ranking)) == []
