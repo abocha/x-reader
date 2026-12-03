@@ -16,7 +16,7 @@ classifiers = [
 ]
 dependencies = [
   "mcp==2.3.0",
-  "twscrape[curl]==0.20.1",
+  "twscrape==0.21.1",
 ]
 
 [project.urls]

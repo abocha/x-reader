@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -898,25 +898,21 @@ wheels = [
 
 [[package]]
 name = "twscrape"
-version = "0.20.1"
+version = "0.21.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiosqlite" },
     { name = "beautifulsoup4" },
+    { name = "curl-cffi" },
     { name = "fake-useragent" },
     { name = "httpx" },
     { name = "loguru" },
     { name = "py-machineid" },
     { name = "pyotp" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/66/8b/30cb0f511c50681c164a75ecd94e390a8c1b113404108ebaf65f16a7bd39/twscrape-0.20.1.tar.gz", hash = "sha256:09b3b768e701fb71a6f785dba9744f60c96d03308c76abfa66cbf2cdb360eb63", size = 1000312, upload-time = "2026-08-25T16:21:21.008Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3b/60/1cc53c45a0a75232387cf4b319aa553bbd5675f6460cb87f91909ed58df8/twscrape-0.21.1.tar.gz", hash = "sha256:6830b4e25cb33cd1365cb3e5bccd1161842e605b4fd0de2205a3e45f53d2e9e3", size = 1160616, upload-time = "2026-11-23T15:53:00.464Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/68/39/e3ea377d785dbe6b74e6371e118b942d2598e551aa7179f09fbc40d30d45/twscrape-0.20.1-py3-none-any.whl", hash = "sha256:bfad943020361fc882b09ac49685e11d65b88743723de419b3d7873fe09d56e3", size = 52288, upload-time = "2026-08-25T16:21:19.81Z" },
-]
-
-[package.optional-dependencies]
-curl = [
-    { name = "curl-cffi" },
+    { url = "https://files.pythonhosted.org/packages/20/17/ef4be4ea7e2861963a1908849ce889c9f98d250c995b9a300bb2724c9d6b/twscrape-0.21.1-py3-none-any.whl", hash = "sha256:96d21dd4378ca699072a4bcb58ea1edab37477958f895acbc8b59847b21e267b", size = 61542, upload-time = "2026-11-23T15:52:59.008Z" },
 ]
 
 [[package]]
@@ -1002,7 +998,7 @@ version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "mcp" },
-    { name = "twscrape", extra = ["curl"] },
+    { name = "twscrape" },
 ]
 
 [package.dev-dependencies]
@@ -1015,7 +1011,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "mcp", specifier = "==2.3.0" },
-    { name = "twscrape", extras = ["curl"], specifier = "==0.20.1" },
+    { name = "twscrape", specifier = "==0.21.1" },
 ]
 
 [package.metadata.requires-dev]
