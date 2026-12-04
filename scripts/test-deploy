@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Integration fixture. Uses real Git, uv and MCP stdio, with a simulated systemd unit.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git clone -q --no-local "$root" "$tmp/origin"
+cd "$tmp/origin"
+git switch -C main
+git -c user.name=fixture -c user.email=fixture@invalid commit --allow-empty -qm baseline
+old=$(git rev-parse HEAD)
+git -c user.name=fixture -c user.email=fixture@invalid commit --allow-empty -qm reviewed
+target=$(git rev-parse HEAD)
+git clone -q "$tmp/origin" "$tmp/app"
+cd "$tmp/app"
+git reset --hard "$old"
+unset UV_PROJECT_ENVIRONMENT
+uv sync --locked
+touch .venv/old-marker
+mkdir "$tmp/bin"
+export UNIT_LOG="$tmp/unit-log"
+cat >"$tmp/bin/sudo" <<'SH'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == -n && $2 == systemctl && ${!#} == x-reader-tunnel.service ]]
+echo "$3" >> "$UNIT_LOG"
+if [[ $3 == start && -f "$UNIT_LOG.fail" ]]; then rm "$UNIT_LOG.fail"; exit 1; fi
+SH
+chmod +x "$tmp/bin/sudo"
+export PATH="$tmp/bin:$PATH"
+# A broken candidate must never reach the stop step.
+(cd "$tmp/origin" && echo 'raise RuntimeError("fixture")' >>tests/test_smoke_readiness.py && git -c user.name=fixture -c user.email=fixture@invalid commit -qam broken)
+if "$root/scripts/deploy" "$(git -C "$tmp/origin" rev-parse HEAD)"; then exit 1; fi
+[[ $(cat "$UNIT_LOG") == is-active && $(git rev-parse HEAD) == "$old" && -f .venv/old-marker ]]
+touch "$UNIT_LOG.fail"
+if "$root/scripts/deploy" "$target"; then exit 1; fi
+[[ $(git rev-parse HEAD) == "$old" && -f .venv/old-marker ]]
+[[ $(tail -3 "$UNIT_LOG") == $'stop\nstart\nis-active' ]]
+"$root/scripts/deploy" "$target"
+[[ $(git rev-parse HEAD) == "$target" && ! -e .venv/old-marker ]]
+[[ $(tail -3 "$UNIT_LOG") == $'stop\nstart\nis-active' ]]
