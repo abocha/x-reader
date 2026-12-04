@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+deploy() {
+    [[ $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]] || { echo "Usage: scripts/deploy FULL_MAIN_SHA" >&2; exit 2; }
+    target=$1
+    cd "$(git rev-parse --show-toplevel)"
+    root=$PWD
+    state=$(git rev-parse --absolute-git-dir)/x-reader-deploy
+    mkdir -p "$state"
+    exec 9>"$state/lock"
+    flock -n 9 || { echo "Another deployment holds the lock" >&2; exit 1; }
+    [[ ! -e $state/recovery ]] || { echo "Inspect retained recovery state in $state" >&2; exit 1; }
+    [[ $(git branch --show-current) == main && -z $(git status --porcelain --untracked-files=no) ]]
+    [[ -d .venv && ! -L .venv && -x .venv/bin/x-reader-mcp ]]
+    [[ $(stat -c %d .venv) == "$(stat -c %d "$state")" ]]
+    old=$(git rev-parse HEAD)
+    git fetch origin refs/heads/main:refs/remotes/origin/main
+    git merge-base --is-ancestor "$old" "$target"
+    git merge-base --is-ancestor "$target" origin/main
+    [[ $target != "$old" ]] || { echo "Already at $target"; return; }
+    unit=x-reader-tunnel.service
+    ctl() { sudo -n systemctl "$@" "$unit"; }
+    smoke() {
+        (cd "$1" && .venv/bin/python -m pytest -q tests/test_smoke_readiness.py::test_mcp_console_script_serves_tools_outside_repo_cwd)
+    }
+    unset UV_PROJECT_ENVIRONMENT PYTHONPATH VIRTUAL_ENV
+    ctl is-active --quiet
+    stage=$(mktemp -d)
+    finish() {
+        rc=$?
+        trap - EXIT
+        trap '' INT TERM HUP
+        cd "$root"
+        if [[ -f $state/recovery ]]; then
+            echo "Restoring $old" >&2
+            ctl stop || exit 1
+            git checkout --no-overwrite-ignore -B main "$old" || exit 1
+            if [[ -d $state/previous ]]; then
+                if [[ -e .venv ]]; then mv .venv "$state/failed" || exit 1; fi
+                mv "$state/previous" .venv || exit 1
+            fi
+            ctl start && smoke "$root" && ctl is-active --quiet || exit 1
+            rm "$state/recovery"
+            rm -rf "$state/failed"
+        fi
+        git worktree remove --force "$stage" || rmdir "$stage" || true
+        exit "$rc"
+    }
+    trap finish EXIT
+    trap 'exit 130' INT TERM HUP
+    git worktree add --detach "$stage" "$target"
+    (cd "$stage" && uv sync --locked && smoke "$stage")
+    [[ $(git rev-parse HEAD) == "$old" && -z $(git status --porcelain --untracked-files=no) ]]
+    [[ ! -e $state/previous && ! -e $state/failed ]]
+    printf '%s\n' "$old" > "$state/recovery"
+    ctl stop
+    mv .venv "$state/previous"
+    git checkout --no-overwrite-ignore -B main "$target"
+    uv sync --locked --offline
+    ctl start
+    smoke "$root"
+    ctl is-active --quiet
+    rm "$state/recovery"
+    rm -rf "$state/previous"
+    echo "Deployed $target"
+}
+deploy "$@"

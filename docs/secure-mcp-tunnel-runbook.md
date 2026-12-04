@@ -62,25 +62,44 @@ Expected host layout:
 /home/ubuntu/x-reader/.venv/bin/x-reader-mcp
 ```
 
-Update and verify the app:
+## Deploy a reviewed commit
+
+Run as the checkout owner from the production checkout on branch `main`. Supply the
+full SHA reviewed on GitHub. For first use, stage a reviewed copy of `scripts/deploy`
+outside the checkout and invoke that copy. Subsequent deployments can use:
 
 ```bash
-cd ~/x-reader
-git pull --ff-only
-uv sync --frozen
-uv run pytest -q
-uv run ruff check .
-uv run ty check .
+cd /home/ubuntu/x-reader
+scripts/deploy "$EXPECTED_COMMIT"
 ```
 
-Local stdio smoke test:
+The runner needs Git, flock, uv, the existing working .venv with pytest, disk space
+for two additional environments, and noninteractive sudo access to stop, start and
+check the system unit. It fetches main, requires a clean tracked tree and forward
+ancestry, and runs the installed console script over MCP stdio in a temporary
+worktree with a fixture account database. The existing tunnel serves during preflight.
+
+During cutover the runner stops the unit, saves the old environment under
+`.git/x-reader-deploy/previous`, checks out the SHA and rebuilds offline at the
+original absolute .venv path. It starts the unit, repeats the isolated stdio probe
+and checks systemd activity. On failure it restores the recorded revision and
+original environment at its original path, then repeats the startup checks.
+The tunnel configuration and production account database stay in place.
+
+A power loss or failed recovery can leave `.git/x-reader-deploy/recovery`. With
+exclusive operator access, inspect that file for the previous SHA. Stop the unit,
+restore main to that SHA on a clean checkout, and if `previous` exists, move the
+current .venv aside and restore `previous` as .venv. Start the unit, run the smoke
+test below and check service activity before clearing retained recovery state.
+If recovery is unclear, preserve the files for diagnosis.
 
 ```bash
-X_READER_DB_PATH=/home/ubuntu/x-reader/accounts.db \
-  uv run x-reader-mcp
+.venv/bin/python -m pytest -q tests/test_smoke_readiness.py::test_mcp_console_script_serves_tools_outside_repo_cwd
+sudo systemctl is-active x-reader-tunnel.service
 ```
 
-Expected behavior: process waits silently for MCP input. Stop with Ctrl-C.
+For a disposable integration rehearsal, run `scripts/test-deploy` from a development
+checkout. It clones into a temporary directory and substitutes a local systemd fixture.
 
 ## Verify a deployment and refresh plugin discovery
 
@@ -111,12 +130,17 @@ acceptance calls: Recent search, Top search, and one reply-context read. These v
 lightweight metrics and opt-in sampling receipts. A search execution failure stops the
 check with its machine-readable code; the checker does not retry through account locks.
 The base post check also rejects duplicate normalized links in the post and its previews.
-After an authorized deployment/restart, refresh the installed plugin's tool discovery and
-check that `get_x_post.tweet_id`, `get_x_thread.tweet_id`, and `read_x_post.post` are strings.
-Read the same large-ID post through the plugin and confirm the returned string matches.
-If direct verification passes but the plugin still advertises numbers, inspect its selected
-connection and cached discovery before making code changes. The checker does not modify
-the plugin or its connection.
+After an authorized deployment, use the installed ChatGPT plugin to read the same
+public post and check the exact string ID. This end-to-end check covers the selected
+connection and tunnel. A dependency update or server bug fix with the same connection
+and MCP contract needs no reinstall, republication, or routine discovery refresh.
+
+Manually **Refresh tool discovery** when names, descriptions, schemas, annotations,
+auth or UI metadata change, when switching connections, or when cached discovery
+looks stale. Verify the affected tools, including string post-ID inputs where relevant.
+Published plugins use continuous tool review. Package metadata or skill changes
+require a new plugin version and review. The deployment runner makes no changes in
+ChatGPT. See [Refresh metadata](https://developers.openai.com/plugins/deploy/connect-chatgpt#refresh-metadata).
 
 ## Request limits and diagnostics
 
