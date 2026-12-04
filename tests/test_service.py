@@ -241,10 +241,8 @@ async def test_replies_only_include_direct_replies():
         post(102, 2, reply_to=101),
     ]
     result = await XReaderService(reader).read_post(100, context="replies", limit=1)
+    assert result["post"]["id"] == "100"
     assert [item["id"] for item in result["context"]["posts"]] == ["101"]
-    assert result["post"]["id"] not in [
-        item["id"] for item in result["context"]["posts"]
-    ]
     assert ("tweet_replies", 100, 40) in reader.calls
 
 
@@ -271,10 +269,8 @@ async def test_read_post_context_deduplicates_posts(context):
 
     result = await XReaderService(reader).read_post(100, context=context)
 
+    assert result["post"]["id"] == "100"
     assert [item["id"] for item in result["context"]["posts"]] == expected
-    assert result["post"]["id"] not in [
-        item["id"] for item in result["context"]["posts"]
-    ]
 
 
 @pytest.mark.parametrize("query,authors,upstream", [
@@ -293,7 +289,7 @@ async def test_search_forms_and_client_filters(query, authors, upstream):
         query=query, authors=authors,
     )
     assert [item["id"] for item in result["posts"]] == (["1", "2", "3", "4", "5"] if authors is None else ["1", "2", "3", "5"])
-    assert ("search", upstream, 60) in reader.calls
+    assert reader.calls == [("search", upstream, 60)]
 
 
 async def test_search_rejects_missing_terms():
