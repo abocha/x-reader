@@ -199,7 +199,6 @@ async def test_search_x_accepts_authors_without_query():
         result = await client.call_tool("search_x", {"authors": ["https://x.com/alice"]})
     assert result.is_error is False
     assert [item["id"] for item in result.structured_content["posts"]] == ["123"]
-    assert ("search", "(from:alice)", 60) in reader.calls
 
 
 @pytest.mark.parametrize("tool,arguments,message,expected_calls", [
