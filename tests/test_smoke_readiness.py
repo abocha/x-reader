@@ -70,7 +70,7 @@ def test_reader_uses_configured_absolute_db_path(monkeypatch, tmp_path: Path):
 
     db_path = tmp_path / "state" / "accounts.db"
     monkeypatch.setenv("X_READER_DB_PATH", str(db_path))
-    monkeypatch.setattr(reader_module, "API", FakeApi)
+    monkeypatch.setattr(reader_module, "_SearchAwareAPI", FakeApi)
 
     reader_module.TwscrapeReader()
 
