@@ -19,7 +19,7 @@ the skill also includes a fallback for older discovered tool schemas.
 | --- | --- |
 | `ranking="recent"` | Default: X Latest product, then local newest-first ordering. |
 | `ranking="top"` | X Top product, preserving its order after filtering and deduplication. |
-| `since`, `until` | Timezone-aware boundaries: inclusive start, exclusive end; local filters over the fetched sample. |
+| `since`, `until` | Inclusive start and exclusive end over the fetched sample. Use YYYY-MM-DD for midnight UTC or a timestamp with timezone such as `2026-12-10T00:00:00Z`. |
 | `include_replies`, `include_reposts` | Both default true for search; explicit local exclusions when false. |
 | `required_terms` | All phrases must occur as case-insensitive substrings of the post's own text. No quote, URL-content, or semantic matching. |
 | `include_metrics` | Adds counters to minimal/compact posts without media, links, or mentions. Also available on `read_x_user` and `read_x_post`, including context posts. |

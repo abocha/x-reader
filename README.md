@@ -62,6 +62,14 @@ The richer tools accept three post detail levels:
 
 `search_x` and `read_x_user` default to `minimal`; `read_x_post` defaults to `full`. The older compatibility tools preserve their existing full response shape.
 
+For “Find the desktop update Tibo shared yesterday,” given Tibo's handle, start with
+`read_x_user(user="thsottiaux", limit=12)`. Check the outer author and `created_at`
+against yesterday in the user's timezone. Look for “desktop” in `text` and, when
+present, `quoted_post.text`. Attribute the quote to Tibo and the original to its
+own author. Quotes are included by default. Enable reposts only if relevant and
+check `reposted_post` separately. This recent sample can miss posts, and X search
+may miss quoted text. An empty sample cannot rule out a match.
+
 For discussion research, `search_x` supports explicit recent/Top selection, local date
 and text filters, lightweight metrics, and an opt-in sampling receipt. The
 [discussion-research skill](plugin/skills/discussion-research/SKILL.md) guides evidence

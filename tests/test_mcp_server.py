@@ -35,7 +35,7 @@ class FakeReader:
 
     async def user(self, username):
         self.calls.append(("user", username))
-        return self.profile if username == "alice" else None
+        return self.profile if username == self.profile["username"] else None
 
     async def user_posts_by_id(self, user_id, limit):
         self.calls.append(("user_posts_by_id", user_id, limit))
@@ -75,6 +75,12 @@ async def test_lists_compatibility_and_rich_read_only_tools():
     user_description = tools["read_x_user"].description or ""
     post_description = tools["read_x_post"].description or ""
     assert "@handle" in user_description
+    assert "quoted_post.text" in user_description
+    assert "read_x_user" in (tools["search_x"].description or "")
+    for field in ("since", "until"):
+        bound = tools["search_x"].input_schema["properties"][field]
+        assert {"date", "date-time"} <= {option.get("format") for option in bound["anyOf"]}
+        assert "midnight UTC" in bound["description"]
     assert "post URL" in post_description
     assert "decimal string" in (tools["get_x_post"].description or "")
     assert "decimal string" in (tools["get_x_thread"].description or "")
@@ -193,6 +199,49 @@ async def test_read_x_post_supports_parent_context():
     assert reader.calls == [("tweet", 124), ("tweet", 123)]
 
 
+async def test_profile_first_quote_discovery():
+    # “Find the desktop update Tibo shared yesterday.” Assume Dec 11, 2026 and a known handle.
+    reader = FakeReader()
+    reader.profile["username"] = "thsottiaux"
+    original = {
+        "id": 2131080065643667891, "user": {"id": 2, "username": "edbayes"},
+        "rawContent": "New desktop update", "date": "2026-12-09T23:00:00Z",
+    }
+    quote = {
+        "id": 2131157105940038072, "user": reader.profile,
+        "rawContent": "What else should we improve?", "date": "2026-12-10T09:00:00Z",
+        "quotedTweet": original,
+    }
+    repost = {**post(456), "user": reader.profile, "retweetedTweet": original}
+    reader.timeline = [original, repost, quote]
+    async with Client(create_mcp_server(reader)) as client:
+        result = await client.call_tool("read_x_user", {"user": "thsottiaux", "limit": 12})
+
+    assert reader.calls == [("user", "thsottiaux"), ("user_posts_by_id", 1, 40)]
+    shared, = result.structured_content["posts"]
+    assert shared["id"] == "2131157105940038072"
+    assert shared["author"]["username"] == "thsottiaux"
+    assert shared["created_at"].startswith("2026-12-10")
+    assert "desktop" not in shared["text"].casefold()
+    assert "reposted_post" not in shared
+    assert shared["quoted_post"]["author"]["username"] == "edbayes"
+    assert "desktop" in shared["quoted_post"]["text"].casefold()
+
+
+async def test_search_calendar_dates_bound_a_utc_day():
+    reader = FakeReader()
+    reader.search_items = [
+        {**post(1), "date": "2026-12-09T23:59:59Z"},
+        {**post(2), "date": "2026-12-10T00:00:00Z"},
+        {**post(3), "date": "2026-12-11T00:00:00Z"},
+    ]
+    async with Client(create_mcp_server(reader)) as client:
+        result = await client.call_tool("search_x", {
+            "query": "desktop", "since": "2026-12-10", "until": "2026-12-11",
+        })
+    assert [item["id"] for item in result.structured_content["posts"]] == ["2"]
+
+
 async def test_search_x_accepts_authors_without_query():
     reader = FakeReader()
     async with Client(create_mcp_server(reader)) as client:
@@ -203,6 +252,8 @@ async def test_search_x_accepts_authors_without_query():
 
 @pytest.mark.parametrize("tool,arguments,message,expected_calls", [
     ("search_x", {}, "query or authors", []),
+    ("search_x", {"query": "topic", "since": "2026-12-10T12:00:00"}, "2026-12-10T00:00:00Z", []),
+    ("search_x", {"query": "topic", "until": "2026-12-11T00:00:00"}, "2026-12-10T00:00:00Z", []),
     ("search_x", {"query": "topic", "authors": ["bad)name"]}, "Invalid X username", []),
     ("get_x_user_posts", {"username": "missing"}, "not found", [("user", "missing")]),
     ("get_x_post", {"tweet_id": "999"}, "not found", [("tweet", 999)]),

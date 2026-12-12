@@ -83,7 +83,9 @@ class XReaderService:
             raise ValueError("ranking must be recent or top")
         for name, bound in (("since", since), ("until", until)):
             if bound is not None and (not isinstance(bound, datetime) or bound.tzinfo is None or bound.utcoffset() is None):
-                raise ValueError(f"{name} must be a timezone-aware datetime")
+                raise ValueError(
+                    f"{name} requires a timezone-aware datetime, e.g. 2026-12-10T00:00:00Z"
+                )
         if since and until and since >= until:
             raise ValueError("since must be before until")
         if required_terms is not None and (
