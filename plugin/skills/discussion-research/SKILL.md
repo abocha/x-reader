@@ -31,7 +31,8 @@ plugin discoveries may omit newer controls; never assume an unsupported option w
   `include_sampling=true` when those options are available. Use `ranking="recent"`
   for chronology and a separate `ranking="top"` query when a prominent-post sample
   would add evidence. Do not call Top unbiased or an exhaustive relevance ranking.
-- `since` is inclusive and `until` exclusive; use timezone-aware timestamps. These
+- `since` is inclusive and `until` exclusive. Use timezone-aware timestamps or
+  `YYYY-MM-DD` for midnight UTC when the tool advertises date support. These
   filters apply to the bounded fetched sample, so an old window can return little
   despite historical matches existing elsewhere. Preserve `sampling.query_sent`.
 - `required_terms` requires every case-insensitive substring in the post's own text.

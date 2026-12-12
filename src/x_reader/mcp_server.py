@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import subprocess
-from datetime import datetime
+from datetime import UTC, date, datetime
 from functools import wraps
 from importlib.metadata import version
 from math import ceil
@@ -15,7 +15,7 @@ from typing import Annotated, Any, Literal
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from x_reader.errors import PostNotFound, RequestRateLimited, XReaderError
 from x_reader.normalize import PostDetail
@@ -68,6 +68,17 @@ READ_ONLY = ToolAnnotations(
 
 Limit = Annotated[int, Field(ge=1, le=50)]
 TweetId = Annotated[str, Field(pattern=r"^[0-9]{1,20}$")]
+
+
+def _expand_utc_date(value: object) -> object:
+    if isinstance(value, str) and len(value) == 10 and value[4] == value[7] == "-":
+        return datetime.combine(date.fromisoformat(value), datetime.min.time(), UTC)
+    return value
+
+
+SearchBound = Annotated[
+    datetime, BeforeValidator(_expand_utc_date, json_schema_input_type=date | datetime)
+]
 
 
 def create_mcp_server(
@@ -129,8 +140,9 @@ def create_mcp_server(
             "product, announcement, rumor, outage, or current discussion. "
             "Supply a query, authors, or both; authors accept usernames, @handles, and profile URLs. "
             "Ranking recent uses Latest and returns newest first; top preserves X Top order. "
-            "since/until require timezones, with until exclusive; these date filters and all "
-            "required_terms (case-insensitive substrings in post text) apply locally to a bounded sample. "
+            "For a recent update a known author shared or quoted, use read_x_user first. "
+            "X search may miss quoted text. Date filters and required_terms (case-insensitive "
+            "substrings in the outer post's own text only) apply locally to a bounded sample. "
             "include_sampling adds query, exclusions, timestamps, and explicit coverage limits. "
             "include_metrics adds lightweight counters without media. "
             "Minimal (default) suits broad discovery and larger result sets; "
@@ -145,8 +157,12 @@ def create_mcp_server(
         limit: Limit = 20,
         detail: PostDetail = "minimal",
         ranking: Literal["recent", "top"] = "recent",
-        since: datetime | None = None,
-        until: datetime | None = None,
+        since: Annotated[SearchBound | None, Field(
+            description="Inclusive start. YYYY-MM-DD at midnight UTC or ISO timestamp with timezone."
+        )] = None,
+        until: Annotated[SearchBound | None, Field(
+            description="Exclusive end. YYYY-MM-DD at midnight UTC or ISO timestamp with timezone."
+        )] = None,
         include_replies: bool = True,
         include_reposts: bool = True,
         required_terms: list[str] | None = None,
@@ -203,7 +219,10 @@ def create_mcp_server(
     @mcp.tool(
         title="Read X user",
         description=(
-            "Read a user's recent public posts and profile, optionally including replies, "
+            "Use first to find a recent update a known author shared or quoted. "
+            "Check the outer author and created_at, then compare text and quoted_post.text "
+            "when available. Quotes are included with include_reposts=false. "
+            "This is a bounded recent sample. Read a user's public posts and profile, optionally including replies, "
             "reposts, and account details. User accepts a username, @handle, or X/Twitter profile URL. "
             "Minimal (default) suits timeline exploration; compact adds structure/provenance; "
             "full adds metrics, media, links, cards, and mentions when useful. "
